@@ -1,0 +1,166 @@
+# XIAO ESP32S3 Audio System Wiring Guide
+## Two INMP441 Mics + PCM5102A DAC + SD Card (SPI)
+
+---
+
+## XIAO ESP32S3 Pin Reference
+
+| Pin Label | GPIO | Function Used |
+|-----------|------|---------------|
+| D0/A0 | GPIO1 | I2S_MIC_WS (Word Select) |
+| D1/A1 | GPIO2 | I2S_MIC_SCK (Bit Clock) |
+| D2/A2 | GPIO3 | I2S_MIC_SD (Data In) |
+| D3/A3 | GPIO4 | I2S_DAC_DIN (Data Out) |
+| D4/A4 | GPIO5 | I2S_DAC_BCK (Bit Clock) |
+| D5/A5 | GPIO6 | I2S_DAC_LCK (LR Clock) |
+| D8/A8 | GPIO7 | SD_SCK (SPI Clock) |
+| D9/A9 | GPIO8 | SD_MISO (SPI Data In) |
+| D10/A10 | GPIO9 | SD_MOSI (SPI Data Out) |
+| D7/RX | GPIO44 | SD_CS (Chip Select) |
+
+---
+
+## 1. Two INMP441 Microphones (Stereo I2S Input)
+
+Both microphones share the same I2S bus (I2S_NUM_0 for RX).
+
+### INMP441 #1 (LEFT Channel)
+
+| INMP441 Pin | Connect To | Notes |
+|-------------|------------|-------|
+| VDD | 3.3V | **DO NOT use 5V!** |
+| GND | GND | Common ground |
+| SD | D2 (GPIO3) | Serial Data (shared) |
+| WS | D0 (GPIO1) | Word Select (shared) |
+| SCK | D1 (GPIO2) | Serial Clock (shared) |
+| L/R | **GND** | **Left channel select** |
+
+### INMP441 #2 (RIGHT Channel)
+
+| INMP441 Pin | Connect To | Notes |
+|-------------|------------|-------|
+| VDD | 3.3V | **DO NOT use 5V!** |
+| GND | GND | Common ground |
+| SD | D2 (GPIO3) | Serial Data (shared) |
+| WS | D0 (GPIO1) | Word Select (shared) |
+| SCK | D1 (GPIO2) | Serial Clock (shared) |
+| L/R | **3.3V** | **Right channel select** |
+
+> ⚠️ **Important**: Both mics share SCK, WS, and SD pins. Only the L/R pin differs!
+
+---
+
+## 2. PCM5102A DAC (I2S Output)
+
+Uses I2S_NUM_1 for TX (separate from microphones).
+
+| PCM5102A Pin | Connect To | Notes |
+|--------------|------------|-------|
+| VCC | 5V | Power supply |
+| GND | GND | Common ground |
+| BCK | D4 (GPIO5) | Bit Clock |
+| DIN | D3 (GPIO4) | Data Input |
+| LCK | D5 (GPIO6) | LR Clock (Word Select) |
+| SCK | **GND** | System clock - tie to GND* |
+| FMT | GND | I2S format |
+| XSMT | 3.3V | Soft mute (HIGH = unmuted) |
+| FLT | GND | Normal latency |
+| DEMP | GND | De-emphasis off |
+
+> *Some PCM5102A boards have a solder bridge for SCK. Either solder the bridge OR connect SCK to GND.
+
+---
+
+## 3. SD Card Module (SPI Interface)
+
+| SD Card Pin | Connect To | Notes |
+|-------------|------------|-------|
+| VCC | 3.3V or 5V | Check your module |
+| GND | GND | Common ground |
+| MISO | D9 (GPIO8) | Master In, Slave Out |
+| MOSI | D10 (GPIO9) | Master Out, Slave In |
+| SCK | D8 (GPIO7) | SPI Clock |
+| CS | D7 (GPIO44) | Chip Select |
+
+---
+
+## Complete Wiring Summary
+
+```
+XIAO ESP32S3          Components
+─────────────         ──────────────────────────────────
+3.3V  ────────────┬── INMP441 #1 VDD
+                  ├── INMP441 #2 VDD
+                  ├── INMP441 #2 L/R (Right channel)
+                  └── PCM5102A XSMT
+
+5V    ────────────┬── PCM5102A VCC
+                  └── SD Card VCC (if 5V tolerant)
+
+GND   ────────────┬── INMP441 #1 GND, L/R (Left channel)
+                  ├── INMP441 #2 GND
+                  ├── PCM5102A GND, SCK, FMT, FLT, DEMP
+                  └── SD Card GND
+
+D0 (GPIO1) ───────┬── INMP441 #1 WS
+                  └── INMP441 #2 WS
+
+D1 (GPIO2) ───────┬── INMP441 #1 SCK
+                  └── INMP441 #2 SCK
+
+D2 (GPIO3) ───────┬── INMP441 #1 SD
+                  └── INMP441 #2 SD
+
+D3 (GPIO4) ───────── PCM5102A DIN
+D4 (GPIO5) ───────── PCM5102A BCK
+D5 (GPIO6) ───────── PCM5102A LCK
+
+D7 (GPIO44) ──────── SD Card CS
+D8 (GPIO7) ────────── SD Card SCK
+D9 (GPIO8) ────────── SD Card MISO
+D10 (GPIO9) ───────── SD Card MOSI
+```
+
+---
+
+## Arduino Code Pin Definitions
+
+```cpp
+// ===== I2S Microphones (Stereo Input) =====
+#define I2S_MIC_PORT    I2S_NUM_0
+#define I2S_MIC_WS      1   // GPIO1 (D0)
+#define I2S_MIC_SCK     2   // GPIO2 (D1)
+#define I2S_MIC_SD      3   // GPIO3 (D2)
+
+// ===== I2S DAC (PCM5102A Output) =====
+#define I2S_DAC_PORT    I2S_NUM_1
+#define I2S_DAC_BCK     5   // GPIO5 (D4)
+#define I2S_DAC_LCK     6   // GPIO6 (D5)
+#define I2S_DAC_DIN     4   // GPIO4 (D3)
+
+// ===== SD Card (SPI) =====
+#define SD_CS           44  // GPIO44 (D7)
+#define SD_SCK          7   // GPIO7 (D8)
+#define SD_MISO         8   // GPIO8 (D9)
+#define SD_MOSI         9   // GPIO9 (D10)
+```
+
+---
+
+## Important Notes
+
+1. **Power**: Use 3.3V for INMP441 microphones (5V will damage them!)
+
+2. **Stereo Microphones**: The two INMP441s share all pins EXCEPT L/R:
+   - Left mic: L/R → GND
+   - Right mic: L/R → 3.3V
+
+3. **PCM5102A SCK Pin**: Must be connected to GND or use the onboard solder bridge
+
+4. **I2S Ports**: ESP32-S3 has two I2S peripherals:
+   - I2S_NUM_0: Used for microphone input (RX)
+   - I2S_NUM_1: Used for DAC output (TX)
+
+5. **SPI for SD Card**: Uses hardware SPI with custom pins
+
+6. **Avoid D6/TX (GPIO43)**: Reserved for USB serial communication
